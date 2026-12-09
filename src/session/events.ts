@@ -1,6 +1,4 @@
-// The one list of events a session emits. Types and the runtime whitelist both
-// derive from it: a server frame whose name isn't mapped here is dropped, so a
-// newer backend can't push this SDK version an event it never declared.
+// Public 3.x events and hooks include names used by the retired LiveKit transport.
 
 import {
   CallEndedEvent,
@@ -29,8 +27,7 @@ export interface SessionEventMap {
   agent_stop_talking: [];
   update: [event: UpdateEvent];
   metadata: [event: MetadataEvent];
-  // From the data channel on a web call, from the transcript stream on a
-  // monitored one (once per item, on first sight).
+  // The transcript stream emits each new transition once.
   node_transition: [event: NodeTransitionEvent | LiveCallNodeTransition];
   // Needs audio.emitRawAudioSamples.
   audio: [samples: Float32Array];
@@ -72,25 +69,6 @@ export const HOOK_EVENTS: { [K in keyof Required<SessionHooks>]: SessionEvent } 
     onEnd: "end",
     onError: "error",
   };
-
-// Data channel: `event_type` → session event.
-export const DATA_CHANNEL_EVENTS: Record<
-  string,
-  Extract<
-    SessionEvent,
-    | "update"
-    | "metadata"
-    | "agent_start_talking"
-    | "agent_stop_talking"
-    | "node_transition"
-  >
-> = {
-  update: "update",
-  metadata: "metadata",
-  agent_start_talking: "agent_start_talking",
-  agent_stop_talking: "agent_stop_talking",
-  node_transition: "node_transition",
-};
 
 // Monitor WS: `type` → session event.
 export const MONITOR_EVENTS: Record<

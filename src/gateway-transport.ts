@@ -1,7 +1,6 @@
 import {
   AnalyzerComponent,
-  StartCallConfig,
-  Transport,
+  GatewayConfig,
   TransportHandlers,
 } from "./transport";
 import { SDK_VERSION } from "./version";
@@ -46,8 +45,8 @@ const ICE_RESTART_WINDOW_MS = 15_000;
 const ICE_RESTART_CHECK_MS = 5_000;
 const ICE_RESTART_REQUEST_MS = 3_000;
 
-export class GatewayTransport implements Transport {
-  private config: StartCallConfig;
+export class GatewayTransport {
+  private config: GatewayConfig;
   private base: string;
   private pc?: RTCPeerConnection;
   private dc?: RTCDataChannel;
@@ -79,7 +78,7 @@ export class GatewayTransport implements Transport {
   private handlers?: TransportHandlers;
   private readyFired = false;
 
-  constructor(config: StartCallConfig) {
+  constructor(config: GatewayConfig) {
     this.config = config;
     const host = (config.baseURL || RETELL_API_HOST).replace(/\/+$/, "");
     this.base = `${host}${WEBRTC_PROXY_PREFIX}/${config.callId}`;
@@ -107,15 +106,18 @@ export class GatewayTransport implements Transport {
       this.localStream.getTracks().forEach((t) => pc.addTrack(t, this.localStream!));
     }
 
-    // Not used yet — the gateway does not relay orchestrator data onto it — but
-    // wired so that stays a drop-in.
+    // The gateway announces hangup and replacement before closing the peer.
     const dc = pc.createDataChannel("control");
     this.dc = dc;
     dc.onmessage = (ev) => {
+      let frame;
       try {
-        handlers.onData(JSON.parse(ev.data));
+        frame = JSON.parse(ev.data);
       } catch {
-        /* ignore non-JSON control frames */
+        return;
+      }
+      if (frame?.type === "status" && (frame.state === "ended" || frame.state === "replaced")) {
+        handlers.onDisconnected();
       }
     };
 

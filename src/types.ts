@@ -30,6 +30,8 @@ export interface CreateWebCallResponse {
   call_id: string;
   access_token: string;
   transport?: TransportKind;
+  /** @deprecated LiveKit signaling URL. */
+  url?: string;
   ice_servers?: RTCIceServer[];
   expires_at?: number;
 }
@@ -183,7 +185,7 @@ export interface CallEndedEvent {
   disconnection_reason?: DisconnectionReason;
 }
 
-// --- Data-channel events (gateway control channel) ---
+// Legacy event payloads kept for 3.x source compatibility.
 
 export interface UpdateEvent {
   event_type: "update";

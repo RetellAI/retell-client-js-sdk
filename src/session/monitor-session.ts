@@ -33,7 +33,6 @@ export class MonitorSession extends CallSession {
     super(api, options.hooks);
     this.callId = options.call_id;
     this.audio = options.audio;
-    if (options.transcript !== false) this.nodeTransitionSource = "monitor";
     queueMicrotask(() => {
       if (this.ended) return;
       if (options.transcript === false) this.setStatus("monitoring");
@@ -135,7 +134,6 @@ export class MonitorSession extends CallSession {
     if (this.ended) throw new Error("Session has ended");
     await this.connectTransport({
       accessToken: resp.access_token,
-      transport: resp.transport,
       listener: true,
       callId: this.callId,
       identity: resp.participant_id,

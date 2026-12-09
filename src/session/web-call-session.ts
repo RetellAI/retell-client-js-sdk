@@ -19,7 +19,6 @@ export interface WebCallOptions extends CreateWebCallRequest {
 export class WebCallSession extends CallSession {
   constructor(api: ControlApi, options: WebCallOptions) {
     super(api, options.hooks);
-    if (options.transcript) this.nodeTransitionSource = "monitor";
     queueMicrotask(() => void this.start(options));
   }
 
@@ -57,7 +56,6 @@ export class WebCallSession extends CallSession {
       }
       await this.connectTransport({
         accessToken: resp.access_token,
-        transport: resp.transport,
         callId: resp.call_id,
         iceServers: resp.ice_servers,
         baseURL: this.api.host,

@@ -1,16 +1,9 @@
-// What the API reports a call's media runs on. This SDK connects only to
-// "gateway"; LiveKit calls need retell-client-js-sdk 3.x.
+// Kept for callers compiled against the 3.x API.
 export type TransportKind = "livekit" | "gateway";
 
-export interface StartCallConfig {
-  // The API's `access_token`; it carries the room.
+export interface GatewayConfig {
   accessToken: string;
-  // The API's `transport`; anything but "gateway" is refused before connecting.
-  transport?: TransportKind;
-
-  // The API's `call_id`. Required for gateway calls: signaling is addressed by
-  // call, and the room it resolves to is settled server side.
-  callId?: string;
+  callId: string;
   // The API's `participant_id`. Defaults to the identity create-web-call mints
   // for, so only live-listen has to pass one.
   identity?: string;
@@ -33,6 +26,14 @@ export interface StartCallConfig {
   emitRawAudioSamples?: boolean;
 }
 
+export interface StartCallConfig extends Omit<GatewayConfig, "callId"> {
+  // Optional in the original 3.x API. Joining a gateway call requires its ID.
+  callId?: string;
+  transport?: TransportKind;
+  /** @deprecated LiveKit signaling URL. */
+  url?: string;
+}
+
 export interface AnalyzerComponent {
   calculateVolume: () => number;
   analyser: AnalyserNode;
@@ -42,17 +43,6 @@ export interface AnalyzerComponent {
 export interface TransportHandlers {
   onConnected: () => void; // signaling established
   onCallReady: (analyzer: AnalyzerComponent | null) => void; // remote audio arrived
-  onData: (event: any) => void; // control data-channel frame
   onDisconnected: () => void;
   onError: (message: string) => void;
-}
-
-export interface Transport {
-  connect(handlers: TransportHandlers): Promise<void>;
-  setMicEnabled(enabled: boolean): void;
-  resumeAudioPlayback(): Promise<void>;
-  close(): void;
-  // The backend must have granted publish first; this opens the mic on the
-  // connection already established by a listener join.
-  takeOver(): Promise<void>;
 }
