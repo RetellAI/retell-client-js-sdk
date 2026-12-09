@@ -62,6 +62,29 @@ nothing about the conversation — see [Events](#events). It needs a key with
 scoped to web calls alone won't have, so it is off by default. If the stream is
 refused or dropped the call itself goes on.
 
+### Join a web call created on your server
+
+Create the call with `POST /v3/create-web-call` on your server and forward its
+connection details to the browser. Keep your API key on the server.
+
+```ts
+import { RetellWebClient, type CreateWebCallResponse } from "retell-client-js-sdk";
+
+const client = new RetellWebClient();
+async function joinCall(call: CreateWebCallResponse) {
+  await client.startCall({
+    callId: call.call_id,
+    accessToken: call.access_token,
+    transport: call.transport,
+    iceServers: call.ice_servers,
+  });
+}
+```
+
+Use `call_started` and `call_ended` for lifecycle events, and `stopCall()` to
+disconnect. `RetellClientOptions` and `StartCallConfig` remain available for
+typed integrations. The retired `/v2/create-web-call` endpoint returns HTTP 400.
+
 ### Watch an ongoing call
 
 ```ts
@@ -113,6 +136,8 @@ is the session with nothing else called; `transcript: false` drops it for an
 audio-only one.
 `listen()` needs a user gesture (autoplay), and `takeOver()` asks for the
 microphone before it silences the AI — a denied prompt leaves the call as it was.
+If the call has no live audio session, `listen()` and `takeOver()` report the
+API error and the operator can keep watching the transcript.
 
 Monitoring needs a wider key than a web call does, so keep it somewhere you
 control: a public key with tight allowed domains and reCAPTCHA, a page behind
@@ -189,19 +214,16 @@ await client.stopCall(callId);
 await client.updateLiveCall(callId, { fields_to_override: { metadata: {...} } });
 ```
 
-## Migrating from 2.x
+## Migrating from 2.0
 
-`RetellWebClient` still ships and works unchanged (`startCall({ accessToken })`,
-`stopCall()`, the same events), so 2.x code keeps running. It is deprecated
-and will be removed in 4.0: `RetellClient.createWebCall()` replaces the
-create-web-call request plus `startCall`, and `monitorCall()` replaces
-hand-rolled live-listen / take-over flows.
+Use `RetellClient.createWebCall()` for browser-created calls. For calls created
+on your server, use `POST /v3/create-web-call` and pass the returned connection
+details to `RetellWebClient.startCall()`, as shown above.
 
-One behavioural difference to plan for: 2.x calls emitted
-`agent_start_talking`, `agent_stop_talking`, `update` and `metadata`; the calls
-`createWebCall()` creates do not. A page that drove a talking indicator or read
-`update.transcript` wants `transcript: true` and the transcript events
-instead.
+If you used the `update` event for transcripts, use `RetellClient` with
+`transcript: true` and an `onTranscript` handler. See the
+[migration guide](https://docs.retellai.com/deprecation-notice/2026/09-30_create_web_call_v2#update-event-handlers)
+for other event changes.
 
 ## Development and releases
 
@@ -209,6 +231,9 @@ Use Node.js 24, run `npm ci`, then `npm run check`. The checks typecheck the
 source, build all bundles, install the packed tarball in a temporary project,
 and verify its CommonJS, ES module, UMD, and TypeScript entry points.
 CI runs these checks on PRs and pushes to `main`.
+
+The npm package includes the built bundles. When npm installs the SDK from
+Git, the `prepare` hook builds the bundles from the selected commit.
 
 [Release Please](https://github.com/googleapis/release-please) maintains a release
 PR with a version bump and changelog. Use Conventional Commit titles for squash

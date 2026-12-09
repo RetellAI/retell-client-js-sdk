@@ -2,13 +2,7 @@ import { EventEmitter } from "eventemitter3";
 import { ControlApi, RequestOptions, versionMessage } from "../control/api";
 import { MonitorSocket } from "../control/monitor-socket";
 import { GatewayTransport } from "../gateway-transport";
-import { LiveKitTransport } from "../livekit-transport";
-import {
-  AnalyzerComponent,
-  StartCallConfig,
-  Transport,
-  selectTransport,
-} from "../transport";
+import { AnalyzerComponent, GatewayConfig } from "../transport";
 import {
   CallEndedEvent,
   LiveCallNodeTransition,
@@ -16,7 +10,6 @@ import {
   UpdateLiveCallRequest,
 } from "../types";
 import {
-  DATA_CHANNEL_EVENTS,
   HOOK_EVENTS,
   MONITOR_EVENTS,
   SessionEventMap,
@@ -47,11 +40,8 @@ export abstract class CallSession extends EventEmitter<SessionEventMap> {
   // delivered as `error`, so awaiting this is optional.
   public readonly ready: Promise<void>;
 
-  protected transport?: Transport;
+  protected transport?: GatewayTransport;
   protected ended = false;
-  // A transition can arrive on both paths. The transcript stream wins when
-  // it is on: its item carries the node ids; the data channel is the fallback.
-  protected nodeTransitionSource: "data" | "monitor" = "data";
   private socket?: MonitorSocket;
   private store = new TranscriptStore();
   private captureAudioFrame?: number;
@@ -132,15 +122,10 @@ export abstract class CallSession extends EventEmitter<SessionEventMap> {
     this.emit("end", event);
   }
 
-  protected async connectTransport(config: StartCallConfig): Promise<void> {
-    const kind = selectTransport(config, "livekit");
-    const transport =
-      kind === "gateway"
-        ? new GatewayTransport(config)
-        : new LiveKitTransport(config);
+  protected async connectTransport(config: GatewayConfig): Promise<void> {
+    const transport = new GatewayTransport(config);
     this.transport = transport;
-    // A transport we already dropped may still report (LiveKit emits
-    // Disconnected from its own disconnect()); only the current one counts.
+    // A transport we already dropped may still report; only the current one counts.
     const current = () => this.transport === transport;
     try {
       await transport.connect({
@@ -151,9 +136,6 @@ export abstract class CallSession extends EventEmitter<SessionEventMap> {
           this.captureAudioFrame = requestAnimationFrame(() =>
             this.captureAudioSamples(),
           );
-        },
-        onData: (event) => {
-          if (current()) this.handleDataEvent(event);
         },
         onDisconnected: () => {
           if (current()) this.finish({});
@@ -214,11 +196,9 @@ export abstract class CallSession extends EventEmitter<SessionEventMap> {
   }
 
   // The optional transcript is gone (rejected, or dropped mid-call) while the
-  // call itself continues. Node transitions were routed to the stream because
-  // its items carry the node ids; from here the data channel is all there is.
+  // call itself continues.
   private monitorLost(why: string): void {
     this.closeMonitor();
-    this.nodeTransitionSource = "data";
     console.warn("retell: live transcript unavailable:", why);
   }
 
@@ -236,36 +216,13 @@ export abstract class CallSession extends EventEmitter<SessionEventMap> {
     this.finish(event);
   }
 
-  private handleDataEvent(event: any): void {
-    // The gateway's control channel uses its own envelope, not `event_type`.
-    if (event?.type === "status") {
-      if (event.state === "ended" || event.state === "replaced") this.finish({});
-      return;
-    }
-    const name = DATA_CHANNEL_EVENTS[event?.event_type];
-    if (!name) return this.dropUnknown("data", event?.event_type);
-    if (name === "node_transition" && this.nodeTransitionSource !== "data") {
-      return;
-    }
-    if (name === "agent_start_talking") {
-      this.isAgentTalking = true;
-      this.emit(name);
-    } else if (name === "agent_stop_talking") {
-      this.isAgentTalking = false;
-      this.emit(name);
-    } else {
-      this.emit(name, event);
-    }
-  }
-
   private handleMonitorEvent(msg: any): void {
     const name = MONITOR_EVENTS[msg?.type];
-    if (!name) return this.dropUnknown("monitor", msg?.type);
+    if (!name) return this.dropUnknown(msg?.type);
     this.onMonitorAttached();
     if (name === "transcript") {
       const fresh = this.store.merge(msg.transcripts, msg.pre_session_transcripts);
       this.emit("transcript", this.transcript, this.preSessionTranscript);
-      if (this.nodeTransitionSource !== "monitor") return;
       for (const item of fresh) {
         if (item.role === "node_transition") {
           this.emit("node_transition", item as LiveCallNodeTransition);
@@ -278,12 +235,12 @@ export abstract class CallSession extends EventEmitter<SessionEventMap> {
   }
 
   // Once per name: a newer backend may send events this version doesn't know.
-  private dropUnknown(source: "data" | "monitor", type: unknown): void {
-    const key = `${source}:${String(type)}`;
+  private dropUnknown(type: unknown): void {
+    const key = String(type);
     if (this.unknownWarned.has(key)) return;
     this.unknownWarned.add(key);
     console.debug(
-      `retell-client-js-sdk: ignoring unknown ${source} event "${String(type)}" — not supported by this SDK version`,
+      `retell-client-js-sdk: ignoring unknown monitor event "${key}" — not supported by this SDK version`,
     );
   }
 
