@@ -111,14 +111,24 @@ void [monitor, call];
 
 async function checkServerCreatedCall(browser) {
   const requests = [];
+  const activeMics = new Set();
   let control;
   Object.assign(browser, {
     AbortController, setTimeout, clearTimeout,
-    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } },
+    navigator: {
+      mediaDevices: {
+        async getUserMedia() {
+          const track = { stop: () => activeMics.delete(track) };
+          activeMics.add(track);
+          return { getTracks: () => [track] };
+        },
+      },
+    },
     RTCPeerConnection: class {
       constructor({ iceServers }) {
         assert.equal(iceServers[0].urls, "stun:example.invalid");
       }
+      addTrack() {}
       createDataChannel() {
         control = { close() {} };
         return control;
@@ -139,10 +149,11 @@ async function checkServerCreatedCall(browser) {
   for (const name of ["call_started", "call_ended", "update", "node_transition"]) {
     client.on(name, () => events.push(name));
   }
-  await client.startCall({
-    transport: "gateway", callId: "server-call", accessToken: "server-token",
+  const start = (callId) => client.startCall({
+    transport: "gateway", callId, accessToken: "server-token",
     iceServers: [{ urls: "stun:example.invalid" }],
   });
+  await start("server-call");
   assert.deepEqual(events, ["call_started"]);
   control.onmessage({ data: JSON.stringify({ event_type: "node_transition" }) });
   control.onmessage({ data: JSON.stringify({ type: "status", state: "replaced" }) });
@@ -154,6 +165,34 @@ async function checkServerCreatedCall(browser) {
   assert.deepEqual(requests, [
     ["POST", "/webrtc-proxy/server-call/v1/webrtc/sessions"],
     ["DELETE", "/webrtc-proxy/server-call/v1/webrtc/sessions/session"],
+  ]);
+
+  requests.length = 0;
+  await start("first");
+  let listenerJoin;
+  client.once("call_ended", () => {
+    listenerJoin = start("from-listener");
+  });
+  await start("replacement");
+  await listenerJoin;
+  client.stopCall();
+  assert.equal(activeMics.size, 0, "a reentrant start orphaned a microphone");
+  assert.deepEqual(requests, [
+    ["POST", "/webrtc-proxy/first/v1/webrtc/sessions"],
+    ["DELETE", "/webrtc-proxy/first/v1/webrtc/sessions/session"],
+    ["POST", "/webrtc-proxy/from-listener/v1/webrtc/sessions"],
+    ["DELETE", "/webrtc-proxy/from-listener/v1/webrtc/sessions/session"],
+  ]);
+
+  await start("throwing-listener");
+  const listenerError = new Error("call_ended listener failed");
+  client.once("call_ended", () => {
+    throw listenerError;
+  });
+  assert.throws(() => client.stopCall(), listenerError);
+  assert.equal(activeMics.size, 0, "a throwing listener left the microphone active");
+  assert.deepEqual(requests.at(-1), [
+    "DELETE", "/webrtc-proxy/throwing-listener/v1/webrtc/sessions/session",
   ]);
 }
 

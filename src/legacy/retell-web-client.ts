@@ -31,7 +31,11 @@ export class RetellWebClient extends EventEmitter {
       this.emit("error", message);
       throw new Error(message);
     }
-    if (this.transport) this.stopCall();
+    if (this.transport) {
+      this.stopCall();
+      // A call_ended listener may have started a newer call synchronously.
+      if (this.transport) return;
+    }
     const transport = new GatewayTransport({ ...config, callId: config.callId });
     this.transport = transport;
     const current = () => this.transport === transport;
@@ -80,7 +84,6 @@ export class RetellWebClient extends EventEmitter {
     this.connected = false;
     const transport = this.transport;
     this.transport = undefined;
-    if (wasConnected) this.emit("call_ended");
     transport?.close();
     this.isAgentTalking = false;
     (this as { analyzerComponent?: AnalyzerComponent }).analyzerComponent = undefined;
@@ -88,6 +91,7 @@ export class RetellWebClient extends EventEmitter {
       window.cancelAnimationFrame(this.captureAudioFrame);
       this.captureAudioFrame = undefined;
     }
+    if (wasConnected) this.emit("call_ended");
   }
 
   public async takeOver(): Promise<void> {
