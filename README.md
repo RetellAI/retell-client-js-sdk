@@ -214,13 +214,16 @@ await client.stopCall(callId);
 await client.updateLiveCall(callId, { fields_to_override: { metadata: {...} } });
 ```
 
-## Migrating from LiveKit
+## Migrating from 2.0
 
-Retell now serves web calls and live monitoring through the gateway. SDK 3.x
-keeps both web-call entry points and drops the `livekit-client` dependency.
-For transcripts and node transitions on web calls, use `RetellClient` with
-`transcript: true`. The old `update`, `metadata` and speaking-boundary hooks
-remain available to TypeScript callers. The gateway does not emit those events.
+Use `RetellClient.createWebCall()` for browser-created calls. For calls created
+on your server, use `POST /v3/create-web-call` and pass the returned connection
+details to `RetellWebClient.startCall()`, as shown above.
+
+If you used the `update` event for transcripts, use `RetellClient` with
+`transcript: true` and an `onTranscript` handler. See the
+[migration guide](https://docs.retellai.com/deprecation-notice/2026/09-30_create_web_call_v2#update-event-handlers)
+for other event changes.
 
 ## Development and releases
 
