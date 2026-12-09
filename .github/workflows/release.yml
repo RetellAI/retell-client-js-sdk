@@ -74,4 +74,4 @@ jobs:
         run: node -e 'require("node:assert/strict").equal(require("./package.json").version, process.env.RELEASE_VERSION)'
       - run: npm ci
       - run: npm run check
-      - run: npm publish --access public
+      - run: npm publish --access public --tag latest
