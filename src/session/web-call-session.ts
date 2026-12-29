@@ -1,5 +1,5 @@
 import { ControlApi } from "../control/api";
-import { CreateWebCallRequest } from "../types";
+import { CallEndedEvent, CreateWebCallRequest } from "../types";
 import { AudioOptions, CallSession } from "./base-session";
 import { SessionHooks } from "./events";
 
@@ -33,6 +33,13 @@ export class WebCallSession extends CallSession {
   // Leaving is what ends a web call; there is no one else to tell.
   public async end(): Promise<void> {
     this.disconnect();
+  }
+
+  // A take-over ends only the AI leg; the caller stays on with whoever took
+  // over, and the transport reports the real end.
+  protected monitorEnded(event: CallEndedEvent): void {
+    if (event.disconnection_reason === "call_take_over") this.closeMonitor();
+    else this.finish(event);
   }
 
   private async start(options: WebCallOptions): Promise<void> {
