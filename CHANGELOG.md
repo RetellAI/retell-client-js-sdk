@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.6](https://github.com/RetellAI/retell-client-js-sdk/compare/v3.0.5...v3.0.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep the caller connected when an operator takes over a web call ([1ccb771](https://github.com/RetellAI/retell-client-js-sdk/commit/1ccb771c1b94b89bb41113925250b0a5bff00f96))
+* keep the caller connected when an operator takes over a web call ([b8d55ff](https://github.com/RetellAI/retell-client-js-sdk/commit/b8d55ffb39ff0c53496b8f0c92051aeef3c2b3f5))
+* report the takeover on `end` once the call is over ([29f1ed7](https://github.com/RetellAI/retell-client-js-sdk/commit/29f1ed713b992b39c1e35fd05b58d2757ca29973))
+
 ## [3.0.5](https://github.com/RetellAI/retell-client-js-sdk/compare/v3.0.4...v3.0.5) (2026-12-08)
 
 ### Bug Fixes
