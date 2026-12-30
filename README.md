@@ -60,7 +60,7 @@ is on (`onNodeTransition`), and why the call ended (`disconnection_reason` on
 nothing about the conversation — see [Events](#events). It needs a key with
 `Call.Write`, which a public key
 scoped to web calls alone won't have, so it is off by default. If the stream is
-refused or dropped the call itself goes on.
+refused or dropped, or an operator takes over, the call itself goes on.
 
 ### Join a web call created on your server
 
