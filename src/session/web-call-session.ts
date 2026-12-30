@@ -17,6 +17,9 @@ export interface WebCallOptions extends CreateWebCallRequest {
 
 // connecting → live → ended
 export class WebCallSession extends CallSession {
+  // The transport's end carries no reason, so `end` reports this one.
+  private takeOverEvent?: CallEndedEvent;
+
   constructor(api: ControlApi, options: WebCallOptions) {
     super(api, options.hooks);
     queueMicrotask(() => void this.start(options));
@@ -38,8 +41,15 @@ export class WebCallSession extends CallSession {
   // A take-over ends only the AI leg; the caller stays on with whoever took
   // over, and the transport reports the real end.
   protected monitorEnded(event: CallEndedEvent): void {
-    if (event.disconnection_reason === "call_take_over") this.closeMonitor();
-    else this.finish(event);
+    if (event.disconnection_reason !== "call_take_over") {
+      return this.finish(event);
+    }
+    this.takeOverEvent = event;
+    this.closeMonitor();
+  }
+
+  protected finish(event: CallEndedEvent): void {
+    super.finish(this.takeOverEvent ?? event);
   }
 
   private async start(options: WebCallOptions): Promise<void> {
